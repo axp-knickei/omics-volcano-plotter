@@ -37,7 +37,19 @@ To set up the project environment, ensure you have Python 3.8+ installed. It is 
 
 The primary script for generating the volcano plot is `make_volcano_plot.py`.
 
-1.  **Prepare your data**: Ensure your differential expression data is in a CSV format, similar to `differential_expression.csv`, with columns for `log2FoldChange`, `padj` (adjusted p-value), `symbol` (gene name), and `baseMean` (for sizing points, optional).
+1.  **Prepare your data**:
+    Ensure your differential expression data is in a CSV format named `differential_expression.csv`. You can use the provided `data_template.csv` as a starting point. The file should contain the following columns:
+
+    | Column Header | Description | Required? |
+    | :--- | :--- | :--- |
+    | `""` (Index) | Unique gene identifier (e.g., Ensembl ID). First column. | Yes |
+    | `baseMean` | Mean expression level. Used to determine the size of the points. | Yes |
+    | `log2FoldChange` | Log2 fold change between conditions. Mapped to the X-axis. | Yes |
+    | `padj` | Adjusted p-value. Transformed to `-log10(padj)` for the Y-axis. | Yes |
+    | `symbol` | Gene symbol or name. Used for labeling and identification. | Yes |
+    | `lfcSE` | Log fold change standard error. | Optional |
+    | `stat` | Wald statistic. | Optional |
+    | `pvalue` | Raw p-value. | Optional |
 
 2.  **Run the script**:
     ```bash
