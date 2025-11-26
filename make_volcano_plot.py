@@ -3,88 +3,147 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 import numpy as np
 from adjustText import adjust_text
-import random
+import argparse
+import sys
+import os
 
-# Load data, using the correct filename differential_expression.csv
-df = pd.read_csv('differential_expression.csv').dropna()
-df['nlog10'] = -np.log10(df.padj)
+def parse_arguments():
+    """Defines and parses command line arguments."""
+    parser = argparse.ArgumentParser(description="Generate a high-quality Volcano Plot from differential expression data.")
+    
+    parser.add_argument('-i', '--input', type=str, default='differential_expression.csv',
+                        help='Path to the input CSV file (default: differential_expression.csv)')
+    parser.add_argument('-o', '--output', type=str, default='volcano.png',
+                        help='Path to the output PNG file (default: volcano.png)')
+    parser.add_argument('--lfc', type=float, default=1.0,
+                        help='Log2 Fold Change threshold (absolute value, default: 1.0)')
+    parser.add_argument('--pval', type=float, default=0.05,
+                        help='Adjusted P-value threshold (default: 0.05)')
+    parser.add_argument('--top_n', type=int, default=10,
+                        help='Number of top significant genes to label (default: 10)')
+    
+    return parser.parse_args()
 
-# picked1 and picked2 simulate user lists of genes to label by color
-# We'll make these deterministic for the script, perhaps highlighting top significant genes.
-# For now, keeping the original random behavior for demonstration, but note this could be changed.
-picked1_symbols = df.nlargest(250, 'nlog10')['symbol'].tolist()
-picked2_symbols = df.nlargest(300, 'nlog10')['symbol'].tolist()
-picked2_symbols = [x for x in picked2_symbols if x not in picked1_symbols]
+def load_data(filepath):
+    """Loads CSV data and validates columns."""
+    if not os.path.exists(filepath):
+        print(f"Error: The file '{filepath}' was not found.")
+        sys.exit(1)
+        
+    df = pd.read_csv(filepath)
+    
+    required_cols = ['symbol', 'log2FoldChange', 'padj', 'baseMean']
+    if not all(col in df.columns for col in required_cols):
+        print(f"Error: Input CSV must contain the following columns: {required_cols}")
+        sys.exit(1)
+        
+    return df.dropna(subset=['padj', 'log2FoldChange'])
 
+def process_data(df, lfc_thresh, pval_thresh):
+    """Calculates nlog10 and assigns categories for coloring."""
+    
+    # Calculate negative log10 of adjusted p-value
+    # Adding a small epsilon to avoid log(0) errors if padj is 0
+    df['nlog10'] = -np.log10(df['padj'] + 1e-300)
+    
+    # Categorize genes
+    def categorize(row):
+        # Significant if |LFC| > threshold AND P-val < threshold
+        if (abs(row['log2FoldChange']) > lfc_thresh) and (row['padj'] < pval_thresh):
+            if row['log2FoldChange'] > 0:
+                return 'Upregulated'
+            else:
+                return 'Downregulated'
+        return 'Not Significant'
 
-def map_color(row):
-    log2FoldChange, symbol, nlog10 = row['log2FoldChange'], row['symbol'], row['nlog10']
+    df['category'] = df.apply(categorize, axis=1)
+    return df
 
-    if abs(log2FoldChange) < 1 or nlog10 < 2:
-        return 'nobody_cares'
-    if symbol in picked1_symbols:
-        return 'picked1'
-    if symbol in picked2_symbols:
-        return 'picked2'
+def plot_volcano(df, args):
+    """Generates and saves the volcano plot."""
+    
+    plt.figure(figsize=(8, 8))
+    
+    # Convert p-val threshold to the log scale for plotting the line
+    nlog10_thresh = -np.log10(args.pval)
 
-    return 'i_care'
+    # Define colors
+    palette = {
+        'Upregulated': '#E04F5F',   # Red-ish
+        'Downregulated': '#3685BC', # Blue-ish
+        'Not Significant': 'lightgrey'
+    }
 
-df['color'] = df.apply(map_color, axis=1)
+    # Plot
+    # We plot "Not Significant" first so they are in the background
+    sns.scatterplot(
+        data=df[df['category'] == 'Not Significant'],
+        x='log2FoldChange', y='nlog10',
+        color=palette['Not Significant'], alpha=0.5,
+        size='baseMean', sizes=(20, 200), legend=False
+    )
+    
+    # Plot significant points on top
+    ax = sns.scatterplot(
+        data=df[df['category'] != 'Not Significant'],
+        x='log2FoldChange', y='nlog10',
+        hue='category',
+        palette=palette,
+        size='baseMean', sizes=(20, 200),
+        edgecolor='black', linewidth=0.5
+    )
 
-# picked3 and picked4 simulate user lists of genes to label by shape
-# Similarly, making these deterministic or subject to user definition
-picked3_symbols = df.nlargest(250, 'nlog10')['symbol'].tolist()
-picked4_symbols = df.nlargest(300, 'nlog10')['symbol'].tolist()
-picked4_symbols = [x for x in picked4_symbols if x not in picked3_symbols]
+    # Add threshold lines
+    ax.axhline(nlog10_thresh, zorder=0, c='k', lw=1, ls='--')
+    ax.axvline(args.lfc, zorder=0, c='k', lw=1, ls='--')
+    ax.axvline(-args.lfc, zorder=0, c='k', lw=1, ls='--')
 
+    # Label top N genes (highest significance)
+    # Filter for significant genes only first
+    sig_genes = df[df['category'] != 'Not Significant']
+    
+    if not sig_genes.empty:
+        top_genes = sig_genes.nlargest(args.top_n, 'nlog10')
+        
+        texts = []
+        for _, row in top_genes.iterrows():
+            texts.append(
+                plt.text(
+                    x=row['log2FoldChange'], 
+                    y=row['nlog10'], 
+                    s=row['symbol'],
+                    fontsize=10, 
+                    weight='bold'
+                )
+            )
 
-def map_shape(symbol):
-    if symbol in picked3_symbols:
-        return 'picked3'
-    if symbol in picked4_symbols:
-        return 'picked4'
+        # Adjust text to avoid overlap
+        print(f"Adjusting labels for top {args.top_n} genes...")
+        adjust_text(texts, arrowprops=dict(arrowstyle='-', color='k', lw=0.5))
+    else:
+        print("No significant genes found to label.")
 
-    return 'not_important'
+    # Styling
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    ax.tick_params(width=2)
+    
+    plt.title(f"Volcano Plot (p < {args.pval}, |LFC| > {args.lfc})", fontsize=14)
+    plt.xlabel("$log_{2}$ Fold Change", size=12)
+    plt.ylabel("-$log_{10}$ Adjusted P-value", size=12)
+    
+    # Handle Legend
+    plt.legend(frameon=False, loc='upper left', bbox_to_anchor=(1, 1))
 
-df['shape'] = df['symbol'].apply(map_shape)
+    # Save
+    plt.savefig(args.output, dpi=300, bbox_inches='tight', facecolor='white')
+    print(f"Success! Plot saved to {args.output}")
 
-
-plt.figure(figsize=(6,6))
-
-ax = sns.scatterplot(data=df, x='log2FoldChange', y='nlog10',
-                    hue='color', hue_order=['nobody_cares', 'picked1', 'picked2', 'i_care'],
-                    palette=['lightgrey', 'orange', 'purple', 'grey'],
-                    style='shape', style_order=['picked3', 'picked4', 'not_important'],
-                    size='baseMean', sizes=(40, 400))
-
-ax.axhline(2, zorder=0, c='k', lw=2, ls='--')
-ax.axvline(1, zorder=0, c='k', lw=2, ls='--')
-ax.axvline(-1, zorder=0, c='k', lw=2, ls='--')
-
-texts = []
-for i in range(len(df)):
-    if df.iloc[i].nlog10 > 5 and abs(df.iloc[i].log2FoldChange) > 2:
-        texts.append(plt.text(x=df.iloc[i].log2FoldChange, y=df.iloc[i].nlog10, s=df.iloc[i].symbol,
-                             fontsize=12, weight='bold'))
-
-adjust_text(texts, arrowprops=dict(arrowstyle='-', color='k'))
-
-plt.legend(loc=1, bbox_to_anchor=(1.4,1), frameon=False, prop={'weight':'bold'})
-
-for axis in ['bottom', 'left']:
-    ax.spines[axis].set_linewidth(2)
-
-ax.spines['top'].set_visible(False)
-ax.spines['right'].set_visible(False)
-
-ax.tick_params(width=2)
-
-plt.xticks(size=12, weight='bold')
-plt.yticks(size=12, weight='bold')
-
-plt.xlabel("$log_{2}$ fold change", size=15)
-plt.ylabel("-$log_{10}$ FDR", size=15)
-
-plt.savefig('volcano.png', dpi=300, bbox_inches='tight', facecolor='white')
-
-plt.show()
+if __name__ == "__main__":
+    args = parse_arguments()
+    print("Loading data...")
+    df = load_data(args.input)
+    print("Processing data...")
+    df = process_data(df, args.lfc, args.pval)
+    print("Plotting...")
+    plot_volcano(df, args)
