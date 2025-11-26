@@ -85,10 +85,11 @@ The primary script is `make_volcano_plot.py`. You can run it with default settin
 | `--lfc` | Log2 Fold Change cutoff (absolute) | `1.0` |
 | `--top_n` | Number of top significant genes to label | `10` |
 
-Another example for custome run <favorite feature>:
-```bash
-python make_volcano_plot.py --lfc 2.0 --pval 0.01 --output strict_volcano.png
-```
+
+    **Another example** for custome run <favorite feature>:
+    ```bash
+    python make_volcano_plot.py --lfc 2.0 --pval 0.01 --output strict_volcano.png
+    ```
 * `python make_volcano_plot.py`: Runs the script. Because no input file is specified with `-i`, it will look for the default file **`differential_expression.csv`**.
 * `--lfc 2.0`: Sets the **Log2 Fold Change cutoff to 2.0**.
     * *Comment:* This is stricter than the default (1.0). A gene must have at least a **4-fold change** ($2^2 = 4$) in expression (either up or down) to be considered biologically significant.
@@ -97,8 +98,9 @@ python make_volcano_plot.py --lfc 2.0 --pval 0.01 --output strict_volcano.png
 * `--output strict_volcano.png`: Saves the resulting image as **`strict_volcano.png`**.
     * *Comment:* This is useful so you don't overwrite your previous `volcano.png`.
 
-**Comparison with default run**
-Compared to the default run, this plot will show **fewer significant genes** (fewer red/blue dots) because the criteria to be colored are much harder to meet. This is useful when you have too many "significant" genes and want to narrow focus to only the strongest candidates. 
+    **Comparison with default run**
+    
+    Compared to the default run, this plot will show **fewer significant genes** (fewer red/blue dots) because the criteria to be colored are much harder to meet. This is useful when you have too many "significant" genes and want to narrow focus to only the strongest candidates. 
 
 3.  **Jupyter Notebook**: For interactive analysis and further customization, open the provided Jupyter notebook:
     ```bash
